@@ -10,7 +10,7 @@ import typer
 from dotenv import find_dotenv, load_dotenv
 
 from raksa.avaa.client import AvaaClient, AvaaError
-from raksa.client import EstateAppClient
+from raksa.client import EstateAppClient, EstateAppError
 from raksa.config import (
     HT_CONDOMINIUM_NUMBER_ENV,
     RaksaConfigError,
@@ -21,6 +21,7 @@ from raksa.config import (
 )
 from raksa.huoneistotieto.client import HuoneistotietoClient
 from raksa.link_sign_in import LinkSignInError, huoneistotieto_token, sign_in_through_huoneistotieto
+from raksa.password_sign_in import sign_in_with_password
 from raksa.meters.bills import PDF_SUPPLIERS, BillParseError, BillReading, parse_bill, parse_pdf_bill, pdf_text
 from raksa.meters.datahub import DATAHUB_METER_LABEL, DatahubError, read_export
 from raksa.meters.estateapp import (
@@ -54,11 +55,22 @@ def _get_client() -> EstateAppClient:
     base_url = resolve_base_url()
     load_dotenv(dotenv_path=find_dotenv(usecwd=True))
     try:
-        token = os.environ.get("RAKSA_TOKEN")
-        if not token:
+        email = os.environ.get("RAKSA_EA_EMAIL")
+        password = os.environ.get("RAKSA_EA_PASSWORD")
+        if email or password:
+            if not email or not password:
+                raise RaksaConfigError("Set RAKSA_EA_EMAIL and RAKSA_EA_PASSWORD together")
+            token = sign_in_with_password(
+                email=email,
+                password=password,
+                base_url=base_url,
+            )
+        elif os.environ.get("RAKSA_TOKEN"):
+            token = os.environ["RAKSA_TOKEN"]
+        else:
             ht_login = resolve_ht_login()
             token = sign_in_through_huoneistotieto(login=ht_login, base_url=base_url) if ht_login else resolve_token()
-    except (RaksaConfigError, LinkSignInError) as e:
+    except (RaksaConfigError, LinkSignInError, EstateAppError) as e:
         typer.echo(f"Error: {e}", err=True)
         raise typer.Exit(1)
     return EstateAppClient(token=token, base_url=base_url)
