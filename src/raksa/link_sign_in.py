@@ -62,7 +62,10 @@ def sign_in_through_huoneistotieto(
     """Log in to Huoneistotieto, ask it for an EstateApp sign-in link, and exchange the link for a login token."""
     http = http_client or httpx.Client(timeout=60.0)
     ht_token = huoneistotieto_token(login=login, http=http)
-    link = urlparse(_estateapp_link(login=login, ht_token=ht_token, http=http))
+    raw_link = _estateapp_link(login=login, ht_token=ht_token, http=http)
+    if not isinstance(raw_link, str) or not raw_link:
+        raise LinkSignInError("Huoneistotieto returned no EstateApp sign-in link")
+    link = urlparse(raw_link)
     prefix = "/link-sign-in/"
     if not link.path.startswith(prefix):
         raise LinkSignInError("Huoneistotieto returned a link that is not an EstateApp sign-in link")

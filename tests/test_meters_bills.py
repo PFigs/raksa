@@ -129,6 +129,21 @@ def test_parse_pdf_bill(supplier, fixture, expected):
     assert [reading.model_dump() for reading in readings] == expected
 
 
+def test_parse_pdf_bill_reads_the_new_heat_layout():
+    text = (
+        "KULUTUSLASKU 1.11.2026 - 30.11.2026 "
+        "Mittari: 55306988 Vuosikäyttöarvio 248 MWh "
+        "KULUTUSLASKU 1.11.2026 - 30.11.2026 "
+        "Energiamaksu 23,872 MWh 67,00 €/MWh"
+    )
+
+    readings = parse_pdf_bill(supplier="Tampereen Energia Oy", text=text)
+
+    assert [reading.model_dump() for reading in readings] == [
+        _reading("Kaukolämpö (55306988)", "heat", "55306988", "2026-11-01", "2026-11-30", 23.872, "MWh")
+    ]
+
+
 def test_parse_pdf_bill_fails_on_a_water_bill():
     with pytest.raises(BillParseError, match="Tampereen Vesi Oy"):
         parse_pdf_bill(supplier="Tampereen Vesi Oy", text="ARVIOLASKU 1.10.2026 - 31.12.2026")
@@ -192,6 +207,26 @@ def test_plan_readings_never_replaces(monkeypatch, without_gap_check):
     ]
     assert "EstateApp has 1190.500, bill has 1201.720" in result.output
     assert "EstateApp has 24.300, bill has 24.330" in result.output
+
+
+def test_sync_bills_reads_avaa_without_huoneistotieto(monkeypatch, without_gap_check):
+    class _AvaaBills(_FakeAvaa):
+        bills = {"Tampereen Energia Oy": (FIXTURES / "heat.pdf.txt").read_bytes()}
+
+    stored = []
+    monkeypatch.setattr(meters_cmd, "_get_bills_client", lambda: None)
+    monkeypatch.setattr(meters_cmd, "_get_avaa_client", _AvaaBills)
+    monkeypatch.setattr(meters_cmd, "_get_client", lambda: object())
+    monkeypatch.setattr(meters_cmd, "get_consumptions", lambda *_args, **_kwargs: list(stored))
+    monkeypatch.setattr(meters_cmd, "ensure_meters_exist", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(meters_cmd, "submit_readings", lambda _c, _i, rs: stored.extend(rs) or {"refused": 0})
+
+    result = runner.invoke(app, ["meters", "sync-bills", "--condo-id", "condo-1", "--submit"])
+
+    assert result.exit_code == 0, result.output
+    assert [(r["specification"], r["readingDate"], r["value"]) for r in stored] == [
+        ("kaukolämpö_(55306988)", "2026-10-31", 16.97)
+    ]
 
 
 def test_sync_bills_reads_avaa(monkeypatch, without_gap_check):

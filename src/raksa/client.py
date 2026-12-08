@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 
@@ -273,13 +274,17 @@ class EstateAppClient:
         payload: dict = {"query": query}
         if variables is not None:
             payload["variables"] = variables
+        headers = {
+            "Content-Type": "application/json",
+            "authorization": self._token,
+        }
+        trust = os.environ.get("RAKSA_EA_2FA_TRUST")
+        if trust:
+            headers["Cookie"] = f"ea_2fa_trust={trust}"
         response = self._http.post(
             f"{self._base_url}/graphql",
             json=payload,
-            headers={
-                "Content-Type": "application/json",
-                "authorization": self._token,
-            },
+            headers=headers,
         )
         body = response.json()
         if "errors" in body:

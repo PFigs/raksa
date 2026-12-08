@@ -24,6 +24,32 @@ def gql_error_response(message):
     return handler
 
 
+def test_graphql_sends_the_two_factor_cookie(monkeypatch):
+    seen = {}
+
+    def handler(request):
+        seen["cookie"] = request.headers.get("cookie")
+        return httpx.Response(200, json={"data": {}})
+
+    monkeypatch.setenv("RAKSA_EA_2FA_TRUST", "trust-token")
+    make_client(handler)._gql("query { x }")
+
+    assert seen["cookie"] == "ea_2fa_trust=trust-token"
+
+
+def test_graphql_omits_the_two_factor_cookie_when_unset(monkeypatch):
+    seen = {}
+
+    def handler(request):
+        seen["cookie"] = request.headers.get("cookie")
+        return httpx.Response(200, json={"data": {}})
+
+    monkeypatch.delenv("RAKSA_EA_2FA_TRUST", raising=False)
+    make_client(handler)._gql("query { x }")
+
+    assert seen["cookie"] is None
+
+
 def test_list_renovations():
     data = {
         "getCondominiumShareholderRenovationGigs": [

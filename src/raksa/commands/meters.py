@@ -52,9 +52,12 @@ AVAA_PASSWORD_ENV = "RAKSA_AVAA_PASSWORD"
 
 def _get_client() -> EstateAppClient:
     base_url = resolve_base_url()
+    load_dotenv(dotenv_path=find_dotenv(usecwd=True))
     try:
-        ht_login = resolve_ht_login()
-        token = sign_in_through_huoneistotieto(login=ht_login, base_url=base_url) if ht_login else resolve_token()
+        token = os.environ.get("RAKSA_TOKEN")
+        if not token:
+            ht_login = resolve_ht_login()
+            token = sign_in_through_huoneistotieto(login=ht_login, base_url=base_url) if ht_login else resolve_token()
     except (RaksaConfigError, LinkSignInError) as e:
         typer.echo(f"Error: {e}", err=True)
         raise typer.Exit(1)
@@ -401,15 +404,17 @@ def import_datahub(
     typer.echo(f"Verified {len(export.months)} month(s) in EstateApp.")
 
 
-def _get_bills_client() -> HuoneistotietoClient:
+def _get_bills_client() -> HuoneistotietoClient | None:
     try:
         login = resolve_ht_login()
     except RaksaConfigError as e:
         typer.echo(f"Error: {e}", err=True)
         raise typer.Exit(1)
+    if not login:
+        return None
     condominium_number = os.environ.get(HT_CONDOMINIUM_NUMBER_ENV)
-    if not login or not condominium_number:
-        typer.echo(f"Error: set RAKSA_HT_EMAIL, RAKSA_HT_PASSWORD and {HT_CONDOMINIUM_NUMBER_ENV}", err=True)
+    if not condominium_number:
+        typer.echo(f"Error: set {HT_CONDOMINIUM_NUMBER_ENV}", err=True)
         raise typer.Exit(1)
     http = httpx.Client(timeout=120.0)
     try:
@@ -603,7 +608,9 @@ def sync_bills(
 ):
     """Import heat, electricity and water readings from the utility bills on Huoneistotieto and Avaa."""
     cid = _get_condo_id(condo_id)
-    meters = _group_bill_readings(_huoneistotieto_bill_readings(_get_bills_client()) + _avaa_bill_readings(_get_avaa_client()))
+    ht_client = _get_bills_client()
+    ht_readings = _huoneistotieto_bill_readings(ht_client) if ht_client else []
+    meters = _group_bill_readings(ht_readings + _avaa_bill_readings(_get_avaa_client()))
     if not meters:
         typer.echo("No readings found in the bills.")
         return

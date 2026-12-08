@@ -24,7 +24,10 @@ UTILITIES = {
 # The PDF bills that sync-bills reads, by supplier: the patterns of the meter ID and of the consumption with its unit.
 # A supplier without patterns sends readings in PDFs that no pattern reads yet.
 PDF_SUPPLIERS: dict[str, tuple[str, str] | None] = {
-    "Tampereen Energia Oy": (r"Mittarin numero: (\d+)", r"Laskutettu määrä: (\d[\d ]*,\d+) (MWh)"),
+    "Tampereen Energia Oy": (
+        r"Mittari(?:n numero)?: (\d+)",
+        r"(?:Laskutettu määrä: |Energiamaksu )(\d[\d ]*,\d+) (MWh)",
+    ),
     "Tampereen Energia Sähköverkko Oy": (r"Käyttöpaikka (\d{18})", r"KULUTUSLASKU \S+ - \S+ \( (\d[\d ]*,\d+) (kWh) \)"),
     "Tampereen Vesi Oy": None,
 }
